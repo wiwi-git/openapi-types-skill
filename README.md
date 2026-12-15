@@ -19,6 +19,20 @@ OpenAPI 3.0/3.1 JSON 스키마를 TypeScript 타입으로 변환하는 에이전
   - 해결 방법: **하나로 합쳐진(번들된) JSON**을 받으세요. 서버 프레임워크가 제공하는 스펙 주소(Spring springdoc `/v3/api-docs`, FastAPI `/openapi.json`, ASP.NET Swashbuckle `/swagger/v1/swagger.json` 등)는 보통 이미 합쳐진 JSON을 줍니다. 스펙 파일을 직접 나눠 관리한다면, 그 팀에 합쳐진 파일을 요청하거나 이미 신뢰하는 도구로 합친 뒤 사용하세요.
   - 같은 문서 안의 참조(`#/components/schemas/Pet` 형식)는 정상적으로 처리됩니다.
 
+## TypeScript 버전 호환
+
+생성기 자체는 TypeScript가 필요 없습니다(Node만 있으면 됩니다). 생성된 타입 파일은 아래 버전에서 `--strict`로 검사했습니다(생성기 2.1.0 기준).
+
+| TypeScript | 생성된 파일 검사 | 의미 검사(`tests/typecheck/usage.ts`) |
+| --- | --- | --- |
+| 4.0.8 | 통과 | 통과 |
+| 4.9.5 | 통과 | 통과 |
+| 5.9.3 | 통과 | 통과 |
+| 6.0.3 | 통과 | 통과 |
+| 7.0.2 (Go 네이티브) | 통과 | 통과 |
+
+생성된 파일은 `interface`, 유니온·교차 타입, 리터럴 타입, 인덱스 접근 타입, `Record`, `unknown`만 씁니다. 이 중 `unknown`이 가장 늦게(3.0) 생긴 기능이라 이론상 TypeScript 3.0 이상에서 동작합니다. 3.x에서 실제로 돌려 보지는 않았습니다. 저장소 자체의 검증 설정(`tests/tsconfig.json`)은 `.ts` 확장자 import 때문에 TypeScript 5.0 이상이 필요합니다.
+
 ## 구성
 
 ```
