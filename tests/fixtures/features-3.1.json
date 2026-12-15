@@ -1,0 +1,88 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "Features 3.1", "version": "1.0.0" },
+  "paths": {
+    "/trees/{id}": {
+      "get": {
+        "summary": "Get a tree */ console.log('injected')",
+        "description": "Line one\nLine two with */ inside\r\nLine three",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } },
+          { "name": "filter[name]", "in": "query", "schema": { "type": ["string", "null"] } },
+          { "name": "sort", "in": "query", "required": true, "schema": { "enum": ["asc", "desc"] } },
+          { "name": "session", "in": "cookie", "content": { "application/json": { "schema": { "type": "object", "properties": { "uid": { "type": "string" } } } } } }
+        ],
+        "responses": {
+          "2XX": { "description": "OK", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TreeNode" } } } },
+          "default": { "description": "Anything" }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "TreeNode": {
+        "description": "Recursive tree */ /* evil",
+        "type": "object",
+        "required": ["value"],
+        "properties": {
+          "value": { "type": ["integer", "null"] },
+          "children": { "type": "array", "items": { "$ref": "#/components/schemas/TreeNode" } },
+          "parent": { "anyOf": [ { "$ref": "#/components/schemas/TreeNode" }, { "type": "null" } ] }
+        }
+      },
+      "WeirdKeys": {
+        "type": "object",
+        "required": ["kebab-case", "has space", "1leading", "quote\"name", "back\\slash", "__proto__", "constructor", "default", "$ok", "한글"],
+        "properties": {
+          "kebab-case": { "type": "string" },
+          "has space": { "type": "string" },
+          "1leading": { "type": "string" },
+          "quote\"name": { "type": "string" },
+          "back\\slash": { "type": "string" },
+          "line\nbreak": { "type": "string", "description": "*/ export const pwned = 1; /*" },
+          "__proto__": { "type": "string" },
+          "constructor": { "type": "string" },
+          "default": { "type": "string" },
+          "$ok": { "type": "string" },
+          "한글": { "type": "string" },
+          "200": { "type": "string" },
+          "10": { "type": "string" }
+        }
+      },
+      "Literals": {
+        "type": "object",
+        "properties": {
+          "kind": { "const": "literal" },
+          "quoteEnum": { "type": "string", "enum": ["a\"b", "c'd", "e\\f", "*/"] },
+          "mixed": { "enum": ["x", 1, true, null] },
+          "negative": { "type": "number", "enum": [-1, 0.5, 1e3] },
+          "nullableEnum": { "type": ["string", "null"], "enum": ["on", "off", null] }
+        }
+      },
+      "Shape": {
+        "oneOf": [
+          { "type": "object", "required": ["r"], "properties": { "r": { "type": "number" } } },
+          { "type": "object", "required": ["w", "h"], "properties": { "w": { "type": "number" }, "h": { "type": "number" } } }
+        ]
+      },
+      "ShapeList": { "type": "array", "items": { "oneOf": [ { "type": "string" }, { "type": "number" } ] } },
+      "TaggedShape": {
+        "allOf": [
+          { "$ref": "#/components/schemas/Shape" },
+          { "type": "object", "properties": { "tag": { "type": "string" } } }
+        ]
+      },
+      "MultiType": { "type": ["string", "number", "boolean", "null"] },
+      "Anything": {},
+      "Nothing": false,
+      "AliasA": { "$ref": "#/components/schemas/AliasB" },
+      "AliasB": { "$ref": "#/components/schemas/AliasA" },
+      "PointsToAlias": { "$ref": "#/components/schemas/AliasA" },
+      "SelfAllOf": { "allOf": [ { "$ref": "#/components/schemas/SelfAllOf" }, { "type": "object", "properties": { "x": { "type": "string" } } } ] },
+      "SelfArray": { "type": "array", "items": { "$ref": "#/components/schemas/SelfArray" } },
+      "Linked": { "type": "object", "required": ["value"], "properties": { "value": { "type": "string" }, "next": { "$ref": "#/components/schemas/Linked" } }, "additionalProperties": { "$ref": "#/components/schemas/Linked" } },
+      "Free": { "type": "object" }
+    }
+  }
+}

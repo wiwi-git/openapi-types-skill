@@ -1,0 +1,136 @@
+# openapi-types (Claude Code 스킬)
+
+OpenAPI 3.0/3.1 JSON 스키마를 TypeScript 타입으로 변환하는 Claude Code 스킬입니다.
+
+- 변환은 `gen.mjs` 스크립트 하나가 합니다. **npm 의존성이 0개**이고 Node 내장 모듈만 씁니다(Node 20 이상).
+- 같은 입력이면 바이트 단위로 같은 출력이 나옵니다. Claude는 스크립트를 실행하고 `tsc`로 검증하고, 필요하면 스크립트를 고치는 역할만 합니다.
+- 왜 만들었는지, 어떻게 설계했는지는 [PROCESS.md](PROCESS.md)에 있습니다.
+
+## 구성
+
+```
+SKILL.md                 스킬 정의(Claude가 읽는 실행 절차)
+gen.mjs                  변환 스크립트
+tests/gen.test.mjs       node --test 테스트
+tests/fixtures/*.json    예제 스키마
+tests/golden/*.ts        기대 출력(golden file)
+tests/typecheck/usage.ts 생성된 타입의 의미를 tsc로 확인
+tests/tsconfig.json
+```
+
+## 공유와 설치
+
+npm 레지스트리를 거치지 않고 **git 저장소 주소로 공유하고, 커밋 해시로 고정**합니다. `package.json`도, `postinstall` 같은 설치 스크립트도 없습니다. 설치는 파일을 복사하는 것으로 끝나고, 실행되는 코드는 직접 읽을 수 있는 `gen.mjs` 하나입니다.
+
+### 공유하는 쪽
+
+1. 이 저장소를 사내 git 서버나 GitHub에 올립니다.
+2. 검증한 커밋의 해시를 확인합니다.
+
+   ```bash
+   git rev-parse HEAD
+   ```
+
+3. 저장소 주소와 **전체 커밋 해시(40자)**를 함께 전달합니다. 브랜치나 태그 이름만 전달하지 마세요. 브랜치와 태그는 나중에 다른 커밋을 가리키도록 바뀔 수 있습니다.
+
+### 받는 쪽: 개인 스킬로 설치 (`~/.claude/skills/`)
+
+모든 프로젝트에서 쓸 수 있습니다.
+
+```bash
+git clone <저장소 주소> ~/.claude/skills/openapi-types
+```
+
+```bash
+git -C ~/.claude/skills/openapi-types checkout --detach <커밋 해시>
+```
+
+```bash
+git -C ~/.claude/skills/openapi-types rev-parse HEAD
+```
+
+마지막 명령의 출력이 전달받은 해시와 같은지 확인합니다.
+
+### 받는 쪽: 프로젝트 스킬로 설치 (`<프로젝트>/.claude/skills/`)
+
+팀이 같은 버전을 쓰도록 프로젝트 저장소에 함께 넣는 방법입니다. 둘 중 하나를 고릅니다.
+
+**A. 파일을 복사해 커밋하기 (가장 단순함)**
+
+```bash
+git clone <저장소 주소> /tmp/openapi-types
+```
+
+```bash
+git -C /tmp/openapi-types checkout --detach <커밋 해시>
+```
+
+```bash
+mkdir -p .claude/skills/openapi-types && cp /tmp/openapi-types/{SKILL.md,gen.mjs,README.md,PROCESS.md} .claude/skills/openapi-types/
+```
+
+커밋 메시지에 출처 저장소와 해시를 적어 두면 나중에 어느 버전인지 추적할 수 있습니다. 테스트까지 함께 두려면 `tests/`도 복사합니다.
+
+**B. git submodule (해시가 상위 저장소에 기록됨)**
+
+```bash
+git submodule add <저장소 주소> .claude/skills/openapi-types
+```
+
+```bash
+git -C .claude/skills/openapi-types checkout --detach <커밋 해시>
+```
+
+```bash
+git add .claude/skills/openapi-types && git commit -m "Pin openapi-types skill to <커밋 해시>"
+```
+
+### 설치 후 확인
+
+```bash
+cd ~/.claude/skills/openapi-types && node --test
+```
+
+21개 테스트가 모두 통과해야 합니다. Claude Code를 다시 시작하면 스킬 목록에 `openapi-types`가 보입니다.
+
+### 업데이트
+
+새 해시를 전달받았으면 그 해시를 checkout합니다. 업데이트 전에 변경 내용을 확인하세요.
+
+```bash
+git -C ~/.claude/skills/openapi-types fetch
+```
+
+```bash
+git -C ~/.claude/skills/openapi-types diff HEAD <새 커밋 해시> -- gen.mjs
+```
+
+```bash
+git -C ~/.claude/skills/openapi-types checkout --detach <새 커밋 해시>
+```
+
+## 직접 실행
+
+Claude 없이도 쓸 수 있습니다.
+
+```bash
+node gen.mjs openapi.json -o src/api/schema.ts
+```
+
+```bash
+node gen.mjs openapi.json -o src/api/schema.ts --check
+```
+
+`--check`는 다시 생성한 결과가 기존 파일과 바이트 단위로 같은지 확인합니다. CI에서 "생성된 타입이 스펙과 어긋나지 않았는지" 검사하는 데 쓸 수 있습니다. 다르면 종료 코드가 1입니다.
+
+## 개발
+
+```bash
+node --test
+```
+
+```bash
+npx --no-install tsc -p tests/tsconfig.json
+```
+
+golden 파일을 갱신할 때는 `UPDATE_GOLDEN=1 node --test`를 실행한 뒤 `git diff tests/golden`을 직접 검토하세요.
