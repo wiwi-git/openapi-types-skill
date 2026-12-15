@@ -6,6 +6,19 @@ OpenAPI 3.0/3.1 JSON 스키마를 TypeScript 타입으로 변환하는 에이전
 - 같은 입력이면 바이트 단위로 같은 출력이 나옵니다. 에이전트는 스크립트를 실행하고 `tsc`로 검증하고, 필요하면 스크립트를 고치는 역할만 합니다.
 - 왜 만들었는지, 어떻게 설계했는지는 [PROCESS.md](PROCESS.md)에 있습니다.
 
+## 입력 조건
+
+- **OpenAPI 3.0.x / 3.1.x, JSON 파일 하나**만 받습니다. YAML, Swagger 2.0은 받지 않습니다.
+- 스펙이 URL에 있으면 먼저 파일로 내려받은 뒤 생성합니다. 생성기는 네트워크에 접근하지 않습니다.
+
+  ```bash
+  curl -fsSL https://api.example.com/v3/api-docs -o openapi.json
+  ```
+
+- **여러 파일로 쪼개진 스펙은 지원하지 않습니다.** 스펙 안에 다른 파일이나 URL을 가리키는 `$ref`가 있으면 생성기가 오류를 내고 멈춥니다. 예: `"$ref": "./models/pet.json"`, `"$ref": "https://example.com/common.json#/Error"`. URL 하나를 내려받는 것으로도 해결되지 않습니다. 생성기가 참조된 파일을 따라가지 않기 때문입니다. 스펙에 적힌 임의의 주소나 파일에 접근하지 않으려고 일부러 그렇게 만들었습니다.
+  - 해결 방법: **하나로 합쳐진(번들된) JSON**을 받으세요. 서버 프레임워크가 제공하는 스펙 주소(Spring springdoc `/v3/api-docs`, FastAPI `/openapi.json`, ASP.NET Swashbuckle `/swagger/v1/swagger.json` 등)는 보통 이미 합쳐진 JSON을 줍니다. 스펙 파일을 직접 나눠 관리한다면, 그 팀에 합쳐진 파일을 요청하거나 이미 신뢰하는 도구로 합친 뒤 사용하세요.
+  - 같은 문서 안의 참조(`#/components/schemas/Pet` 형식)는 정상적으로 처리됩니다.
+
 ## 구성
 
 ```
