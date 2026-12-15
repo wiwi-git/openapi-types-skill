@@ -82,7 +82,24 @@
       "SelfAllOf": { "allOf": [ { "$ref": "#/components/schemas/SelfAllOf" }, { "type": "object", "properties": { "x": { "type": "string" } } } ] },
       "SelfArray": { "type": "array", "items": { "$ref": "#/components/schemas/SelfArray" } },
       "Linked": { "type": "object", "required": ["value"], "properties": { "value": { "type": "string" }, "next": { "$ref": "#/components/schemas/Linked" } }, "additionalProperties": { "$ref": "#/components/schemas/Linked" } },
-      "Free": { "type": "object" }
+      "Free": { "type": "object" },
+      "Animal": {
+        "type": "object",
+        "required": ["animalType"],
+        "properties": { "animalType": { "type": "string" }, "name": { "type": "string" } },
+        "discriminator": { "propertyName": "animalType", "mapping": { "bird": "#/components/schemas/Bird", "avian": "Bird" } }
+      },
+      "Bird": { "allOf": [ { "$ref": "#/components/schemas/Animal" }, { "type": "object", "properties": { "wings": { "type": "integer" } } } ] },
+      "Fish": { "allOf": [ { "$ref": "#/components/schemas/Animal" }, { "type": "object", "properties": { "fins": { "type": "integer" } } } ] },
+      "Pond": {
+        "type": "object",
+        "properties": {
+          "resident": {
+            "anyOf": [ { "$ref": "#/components/schemas/Fish" }, { "$ref": "#/components/schemas/Bird" } ],
+            "discriminator": { "propertyName": "animalType" }
+          }
+        }
+      }
     }
   }
 }

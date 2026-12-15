@@ -64,5 +64,19 @@ const viewWrite: PW['Pet'] = reqBody;
 // 전체 타입(components)은 두 속성을 모두 가진다
 const full: P['schemas']['Pet'] = { id: 1, name: 'Rex', kind: { type: 'cat' }, createdAt: 'x', owner: { name: 'Kim', password: 'pw' } };
 
+// discriminator: 판별 속성으로 좁혀진다
+function bark(k: Pet['kind']): number | undefined {
+  if (k.type === 'dog') return k.barkVolume;
+  // @ts-expect-error cat에는 barkVolume이 없음
+  return k.barkVolume;
+}
+const bird: F['schemas']['Bird'] = { animalType: 'avian', wings: 2 };
+// @ts-expect-error Bird의 판별 값은 'bird' | 'avian'
+const badBird: F['schemas']['Bird'] = { animalType: 'Fish', wings: 2 };
+function residentFins(r: NonNullable<F['schemas']['Pond']['resident']>): number | undefined {
+  return r.animalType === 'Fish' ? r.fins : undefined;
+}
+
+export { bark, bird, badBird, residentFins };
 export { sameOp, listQuery, reqBody, reqReadOnly, resBody, resWriteOnly, viewRead, viewWrite, full };
 export { pet, noName, badStatus, badBark, emp, empMissing, labels, closed, q, list, rate, body, petId, delHeader, err, tree, lit, badLit, sort, shapes, linked };

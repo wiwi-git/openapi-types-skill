@@ -82,7 +82,10 @@
           "name": { "type": "string" },
           "tag": { "type": "string", "nullable": true },
           "status": { "$ref": "#/components/schemas/PetStatus" },
-          "kind": { "oneOf": [ { "$ref": "#/components/schemas/Cat" }, { "$ref": "#/components/schemas/Dog" } ] },
+          "kind": {
+            "oneOf": [ { "$ref": "#/components/schemas/Cat" }, { "$ref": "#/components/schemas/Dog" } ],
+            "discriminator": { "propertyName": "type", "mapping": { "cat": "Cat", "dog": "#/components/schemas/Dog" } }
+          },
           "owner": { "allOf": [ { "$ref": "#/components/schemas/Person" } ], "nullable": true },
           "attributes": { "type": "object", "additionalProperties": { "type": "string" } },
           "extra": { "type": "object", "additionalProperties": true },

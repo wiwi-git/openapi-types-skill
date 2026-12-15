@@ -344,3 +344,41 @@ test('readOnly/writeOnly: 모든 속성이 빠지면 보낼 속성이 없는 Rec
   const { output } = generate(rwDoc({ R: { type: 'object', properties: { id: { type: 'string', readOnly: true } } } }));
   assert.match(output, /export interface writeSchemas \{\n {4}R: Record<string, never>;\n\}/);
 });
+
+// ── discriminator ──
+test('discriminator: oneOf $ref 멤버에 mapping 키(없으면 스키마 이름)를 판별 값으로 붙인다', () => {
+  const { output, warnings } = generate(rwDoc({
+    A: { type: 'object', properties: { kind: { type: 'string' } } },
+    B: { type: 'object', properties: { kind: { type: 'string' } } },
+    C: { type: 'object', properties: { kind: { type: 'string' } } },
+    U: {
+      oneOf: [{ $ref: '#/components/schemas/A' }, { $ref: '#/components/schemas/B' }, { $ref: '#/components/schemas/C' }, { type: 'string' }],
+      discriminator: { propertyName: 'kind', mapping: { a1: 'A', a2: '#/components/schemas/A', b: 'B' } },
+    },
+  }));
+  assert.ok(output.includes('U: components["schemas"]["A"] & {\n            kind: "a1" | "a2";\n        } | components["schemas"]["B"] & {\n            kind: "b";\n        } | components["schemas"]["C"] & {\n            kind: "C";\n        } | string;'));
+  assert.deepEqual(warnings, ['#/components/schemas/U/oneOf/3: discriminator가 있지만 $ref가 아닌 멤버라 판별 값을 넣지 않습니다']);
+  assertParsesAsTs(output);
+});
+
+test('discriminator: allOf로 부모를 상속한 자식에 판별 값을 넣고, 상위 oneOf와 값이 충돌하지 않는다', () => {
+  const { output } = generate(rwDoc({
+    Base: { type: 'object', properties: { t: { type: 'string' } }, discriminator: { propertyName: 't', mapping: { x: 'X' } } },
+    X: { allOf: [{ $ref: '#/components/schemas/Base' }] },
+    Y: { allOf: [{ $ref: '#/components/schemas/Base' }] },
+    Any: { oneOf: [{ $ref: '#/components/schemas/X' }, { $ref: '#/components/schemas/Y' }], discriminator: { propertyName: 't' } },
+  }));
+  assert.ok(output.includes('X: components["schemas"]["Base"] & {\n            t: "x";\n        };'));
+  assert.ok(output.includes('Y: components["schemas"]["Base"] & {\n            t: "Y";\n        };'));
+  assert.ok(output.includes('Any: components["schemas"]["X"] & {\n            t: "x";\n        } | components["schemas"]["Y"] & {\n            t: "Y";\n        };'));
+  assertParsesAsTs(output);
+});
+
+test('discriminator: 잘못된 정의와 외부·없는 mapping 대상은 오류', () => {
+  const u = (discriminator) => rwDoc({ A: { type: 'object' }, U: { oneOf: [{ $ref: '#/components/schemas/A' }], discriminator } });
+  rejects(u({ mapping: {} }), /propertyName이 필요/);
+  rejects(u({ propertyName: 'k', mapping: { a: 'Missing' } }), /mapping 대상 스키마가 없습니다/);
+  rejects(u({ propertyName: 'k', mapping: { a: 'other.json#/A' } }), /외부 \$ref/);
+  rejects(u({ propertyName: 'k', mapping: { a: 'https://x.test/s.json' } }), /외부 \$ref/);
+  rejects(u({ propertyName: 'k', mapping: { a: 1 } }), /mapping의 값은 문자열/);
+});

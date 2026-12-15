@@ -114,6 +114,7 @@ export interface operations {
 
 - 요청 본문(`requestBody`, `components.requestBodies`)의 스키마는 `writeSchemas`를, 응답 본문(`responses`, `components.responses`)의 스키마는 `readSchemas`를 참조한다. 뷰에는 readOnly/writeOnly 때문에 모양이 실제로 달라지는 스키마만 들어가고, 나머지는 `components["schemas"]`를 그대로 참조한다. 파라미터와 헤더는 전체 타입을 쓴다.
 - `operationId`가 중복되면 오류다.
+- `discriminator`가 있으면 판별 속성에 리터럴 값을 넣어 TS가 좁힐 수 있게 한다. `oneOf`/`anyOf`의 `$ref` 멤버는 `Cat & { type: "cat" }`, `allOf`로 부모를 상속한 자식은 `{ animalType: "bird" }`가 붙는다. 값은 mapping 키를 쓰고, 없으면 스키마 이름을 쓴다.
 - 사용 예: `components["schemas"]["Pet"]`, `operations["listPets"]["responses"]["200"]["content"]["application/json"]`, `paths["/pets"]["get"]["parameters"]["query"]`.
 
 지원 범위와 한계는 `PROCESS.md`의 "한계" 절에 있다.

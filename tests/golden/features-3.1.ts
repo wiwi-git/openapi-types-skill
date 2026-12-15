@@ -1,6 +1,6 @@
 // 이 파일은 openapi-types 스킬의 gen.mjs가 생성했습니다. 직접 수정하지 마세요.
-// generator: gen.mjs 2.0.0
-// source-sha256: d4462f185d4a0732a1f74cf746a9366ef0ef9d6d726b84866e5a840e7ff490ce
+// generator: gen.mjs 2.1.0
+// source-sha256: e44c82029caa9a4cef12bf81f9fced088140c061c7ebff63ea33ad329f58c496
 // openapi: 3.1.0
 
 export interface paths {
@@ -98,6 +98,27 @@ export interface components {
         };
         Free: {
             [key: string]: unknown;
+        };
+        Animal: {
+            animalType: string;
+            name?: string;
+        };
+        Bird: components["schemas"]["Animal"] & {
+            wings?: number;
+        } & {
+            animalType: "bird" | "avian";
+        };
+        Fish: components["schemas"]["Animal"] & {
+            fins?: number;
+        } & {
+            animalType: "Fish";
+        };
+        Pond: {
+            resident?: components["schemas"]["Fish"] & {
+                animalType: "Fish";
+            } | components["schemas"]["Bird"] & {
+                animalType: "bird" | "avian";
+            };
         };
     };
     responses: never;

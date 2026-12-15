@@ -32,7 +32,7 @@ export { propKey, docLines } from './lib/emit.mjs';
 export { ADAPTERS, UNSUPPORTED, detectAdapter } from './lib/versions/index.mjs';
 
 /** 출력 형식 버전. 생성 결과가 한 바이트라도 바뀌는 수정을 하면 올립니다(내부 리팩터링만 했다면 그대로). */
-export const VERSION = '2.0.0';
+export const VERSION = '2.1.0';
 
 /**
  * @param {string} text OpenAPI 문서(JSON 텍스트)

@@ -1,6 +1,6 @@
 // 이 파일은 openapi-types 스킬의 gen.mjs가 생성했습니다. 직접 수정하지 마세요.
-// generator: gen.mjs 2.0.0
-// source-sha256: b311114fa288e3fb3bfb44b28bc162847952b8728d338041d7dc5d57b1d1012c
+// generator: gen.mjs 2.1.0
+// source-sha256: 25735e5193e56561e243d609dba96e480305ced477684b341bc9dc99c3670dce
 // openapi: 3.0.3
 
 export interface paths {
@@ -44,7 +44,11 @@ export interface components {
             name: string;
             tag?: string | null;
             status?: components["schemas"]["PetStatus"];
-            kind: components["schemas"]["Cat"] | components["schemas"]["Dog"];
+            kind: components["schemas"]["Cat"] & {
+                type: "cat";
+            } | components["schemas"]["Dog"] & {
+                type: "dog";
+            };
             owner?: components["schemas"]["Person"] | null;
             attributes?: {
                 [key: string]: string;
@@ -121,7 +125,11 @@ export interface readSchemas {
         name: string;
         tag?: string | null;
         status?: components["schemas"]["PetStatus"];
-        kind: components["schemas"]["Cat"] | components["schemas"]["Dog"];
+        kind: components["schemas"]["Cat"] & {
+            type: "cat";
+        } | components["schemas"]["Dog"] & {
+            type: "dog";
+        };
         owner?: readSchemas["Person"] | null;
         attributes?: {
             [key: string]: string;
@@ -150,7 +158,11 @@ export interface writeSchemas {
         name: string;
         tag?: string | null;
         status?: components["schemas"]["PetStatus"];
-        kind: components["schemas"]["Cat"] | components["schemas"]["Dog"];
+        kind: components["schemas"]["Cat"] & {
+            type: "cat";
+        } | components["schemas"]["Dog"] & {
+            type: "dog";
+        };
         owner?: components["schemas"]["Person"] | null;
         attributes?: {
             [key: string]: string;

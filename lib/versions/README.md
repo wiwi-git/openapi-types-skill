@@ -21,7 +21,7 @@ JSON 텍스트 ─parseJson─▶ 문서 ─detectAdapter─▶ 어댑터 ─nor
 | requestBody | `content["미디어타입"].schema`, `required`, `description` |
 | response | `content["미디어타입"].schema`, `headers`, `description` |
 | `components` | `schemas`, `responses`, `parameters`, `requestBodies`, `headers` |
-| 스키마 | `$ref`, `type`(문자열 또는 배열), `nullable`, `enum`, `const`, `properties`, `required`, `additionalProperties`, `items`, `allOf`/`oneOf`/`anyOf`, `description`, `deprecated`, true/false 스키마. 속성 스키마의 `readOnly`/`writeOnly`(요청·응답 뷰를 나눌 때 씀) |
+| 스키마 | `$ref`, `type`(문자열 또는 배열), `nullable`, `enum`, `const`, `properties`, `required`, `additionalProperties`, `items`, `allOf`/`oneOf`/`anyOf`, `description`, `deprecated`, true/false 스키마. 속성 스키마의 `readOnly`/`writeOnly`(요청·응답 뷰를 나눌 때 씀), `discriminator`(`propertyName`, `mapping`) |
 | `$ref` | `#/components/{schemas,responses,parameters,requestBodies,headers}/<이름>` 형식만 |
 | `webhooks` | 있으면 경고만 냄 |
 
