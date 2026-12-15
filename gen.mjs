@@ -17,10 +17,9 @@
 //   node gen.mjs <input.json> -o <out.ts> --check
 //                                             # 다시 생성해 기존 파일과 바이트 비교(다르면 종료 코드 1)
 
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, realpathSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { resolve as resolvePath } from 'node:path';
 import { GenError } from './lib/errors.mjs';
 import { parseJson } from './lib/json.mjs';
 import { ADAPTERS, UNSUPPORTED, detectAdapter } from './lib/versions/index.mjs';
@@ -114,6 +113,17 @@ const USAGE = `사용법:
                                                다시 생성해 기존 파일과 바이트 비교(다르면 종료 코드 1)
 `;
 
-if (process.argv[1] && resolvePath(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// 직접 실행됐을 때만 CLI를 돌립니다. 스킬 폴더가 심볼릭 링크(예: ~/.agents/skills → ~/.claude/skills)로 연결돼 있으면
+// argv[1]은 링크 경로, import.meta.url은 실제 경로라서 실제 경로끼리 비교해야 합니다.
+function isMain() {
+  if (!process.argv[1]) return false;
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+if (isMain()) {
   process.exitCode = main(process.argv.slice(2));
 }

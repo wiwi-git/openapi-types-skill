@@ -2,7 +2,8 @@
 // golden 갱신(출력이 바뀌는 수정을 한 뒤, diff를 직접 검토할 것): `UPDATE_GOLDEN=1 node --test`
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, mkdtempSync, symlinkSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, basename } from 'node:path';
@@ -381,4 +382,39 @@ test('discriminator: 잘못된 정의와 외부·없는 mapping 대상은 오류
   rejects(u({ propertyName: 'k', mapping: { a: 'other.json#/A' } }), /외부 \$ref/);
   rejects(u({ propertyName: 'k', mapping: { a: 'https://x.test/s.json' } }), /외부 \$ref/);
   rejects(u({ propertyName: 'k', mapping: { a: 1 } }), /mapping의 값은 문자열/);
+});
+
+// ── 스킬 형식(Claude Code와 Codex 공통) ──
+// Agent Skills 형식: name은 소문자·숫자·하이픈 1~64자(앞뒤·연속 하이픈 불가)이고 설치 폴더 이름과 같아야 하며,
+// description은 1~1024자. 두 에이전트 모두 frontmatter를 YAML로 읽으므로 따옴표 없는 값이 YAML로 깨지지 않는지도 본다.
+test('SKILL.md frontmatter가 Claude Code·Codex 공통 형식에 맞는다', () => {
+  const md = readFileSync(join(root, 'SKILL.md'), 'utf8');
+  const m = /^---\n([\s\S]*?)\n---\n/.exec(md);
+  assert.ok(m, 'frontmatter가 파일 맨 앞에 있어야 함');
+  const fields = Object.fromEntries(m[1].split('\n').map((line) => {
+    const i = line.indexOf(':');
+    assert.ok(i > 0, `한 줄짜리 "키: 값" 형식이어야 함: ${line}`);
+    return [line.slice(0, i), line.slice(i + 1).trim()];
+  }));
+  assert.deepEqual(Object.keys(fields), ['name', 'description']);
+  assert.match(fields.name, /^[a-z0-9]+(-[a-z0-9]+)*$/);
+  assert.ok(fields.name.length <= 64);
+  assert.equal(fields.name, 'openapi-types', 'README의 설치 폴더 이름과 같아야 함');
+  assert.ok(fields.description.length >= 1 && fields.description.length <= 1024);
+  // 따옴표 없는 YAML 값에서 문제가 되는 패턴
+  assert.ok(!/: | #/.test(fields.description), 'description에 ": " 또는 " #"가 있으면 YAML이 깨짐');
+  assert.ok(!/^["'&*!|>%@`{[]/.test(fields.description), 'description이 YAML 특수 문자로 시작하면 안 됨');
+});
+
+test('CLI: 스킬 폴더가 심볼릭 링크로 연결돼 있어도 실행된다(Codex ~/.agents/skills 링크 설치)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'openapi-types-link-'));
+  try {
+    const link = join(dir, 'openapi-types');
+    symlinkSync(root, link, 'dir');
+    const r = spawnSync(process.execPath, [join(link, 'gen.mjs'), join(here, 'fixtures', 'petstore-3.0.json')], { encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout, readFileSync(join(here, 'golden', 'petstore-3.0.ts'), 'utf8'));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

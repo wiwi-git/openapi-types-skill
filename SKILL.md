@@ -5,13 +5,15 @@ description: OpenAPI 3.0/3.1 (스웨거) JSON 스키마를 TypeScript 타입 파
 
 # openapi-types
 
-OpenAPI 스키마를 TypeScript 타입으로 바꾸는 일은 **이 디렉터리의 `gen.mjs`(와 `lib/`)가 한다.** Claude는 스크립트를 실행하고, 결과를 검증하고, 스크립트가 처리하지 못하는 패턴이 나오면 스크립트를 고친다.
+OpenAPI 스키마를 TypeScript 타입으로 바꾸는 일은 **이 디렉터리의 `gen.mjs`(와 `lib/`)가 한다.** 에이전트는 스크립트를 실행하고, 결과를 검증하고, 스크립트가 처리하지 못하는 패턴이 나오면 스크립트를 고친다.
+
+이 스킬은 Agent Skills 형식(`SKILL.md` + 스크립트)이라 Claude Code와 Codex가 같은 파일을 읽는다. 그래서 절차는 특정 에이전트의 도구 이름이나 명령에 기대지 않고, 셸에서 `node`와 `npx`를 실행하는 것만으로 이루어진다.
 
 ## 원칙
 
 - 타입 파일을 직접 쓰거나 생성된 파일을 손으로 고치지 않는다. 같은 소스에서 매번 같은 결과가 나와야 하는데, 손으로 쓴 결과는 그 보장을 깬다. 출력이 틀렸으면 스크립트를 고친다.
 - npm 패키지를 설치하지 않는다. 스크립트는 Node 내장 모듈만 쓴다(Node 20 이상).
-- 아래에서 `<SKILL_DIR>`은 이 `SKILL.md`가 있는 디렉터리다(스킬을 불러올 때 표시되는 base directory).
+- 아래에서 `<SKILL_DIR>`은 이 `SKILL.md` 파일이 있는 디렉터리다. Claude Code는 스킬을 불러올 때 base directory로 알려 주고, Codex는 스킬 목록의 `SKILL.md` 경로로 알 수 있다. 경로가 확실하지 않으면 설치 위치(`~/.claude/skills/openapi-types`, `~/.agents/skills/openapi-types`, 프로젝트의 `.claude/skills/openapi-types` 또는 `.agents/skills/openapi-types`)에 `gen.mjs`가 있는지 확인한다.
 
 ## 입력 조건
 

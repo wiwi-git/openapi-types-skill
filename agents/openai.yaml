@@ -1,0 +1,7 @@
+# Codex 전용 선택 메타데이터. Claude Code는 이 파일을 읽지 않습니다.
+# 스킬의 동작(절차)은 SKILL.md에만 있습니다. 여기에는 화면 표시용 정보와 호출 정책만 둡니다.
+interface:
+  display_name: "OpenAPI → TypeScript types"
+  short_description: "OpenAPI 3.0/3.1 JSON을 결정적 스크립트로 TypeScript 타입으로 변환"
+policy:
+  allow_implicit_invocation: true

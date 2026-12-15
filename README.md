@@ -1,15 +1,16 @@
-# openapi-types (Claude Code 스킬)
+# openapi-types (Claude Code · Codex 스킬)
 
-OpenAPI 3.0/3.1 JSON 스키마를 TypeScript 타입으로 변환하는 Claude Code 스킬입니다.
+OpenAPI 3.0/3.1 JSON 스키마를 TypeScript 타입으로 변환하는 에이전트 스킬입니다. Agent Skills 형식(`SKILL.md` + 스크립트)이라 **Claude Code와 OpenAI Codex가 같은 파일을 그대로** 씁니다.
 
 - 변환은 `gen.mjs`와 `lib/`의 스크립트가 합니다. **npm 의존성이 0개**이고 Node 내장 모듈만 씁니다(Node 20 이상).
-- 같은 입력이면 바이트 단위로 같은 출력이 나옵니다. Claude는 스크립트를 실행하고 `tsc`로 검증하고, 필요하면 스크립트를 고치는 역할만 합니다.
+- 같은 입력이면 바이트 단위로 같은 출력이 나옵니다. 에이전트는 스크립트를 실행하고 `tsc`로 검증하고, 필요하면 스크립트를 고치는 역할만 합니다.
 - 왜 만들었는지, 어떻게 설계했는지는 [PROCESS.md](PROCESS.md)에 있습니다.
 
 ## 구성
 
 ```
-SKILL.md                 스킬 정의(Claude가 읽는 실행 절차)
+SKILL.md                 스킬 정의(Claude Code와 Codex가 읽는 실행 절차)
+agents/openai.yaml       Codex 전용 선택 메타데이터(표시 이름, 호출 정책). Claude Code는 무시
 gen.mjs                  진입점(CLI). 파싱 → 버전 어댑터 선택 → 타입 출력
 lib/json.mjs             키 순서를 보존하는 JSON 파서
 lib/versions/            버전별 어댑터(OpenAPI 3.0, 3.1)와 레지스트리. 새 버전은 여기에 추가
@@ -70,7 +71,7 @@ git -C /tmp/openapi-types checkout --detach <커밋 해시>
 ```
 
 ```bash
-mkdir -p .claude/skills/openapi-types && cp -R /tmp/openapi-types/{SKILL.md,gen.mjs,lib,README.md,PROCESS.md} .claude/skills/openapi-types/
+mkdir -p .claude/skills/openapi-types && cp -R /tmp/openapi-types/{SKILL.md,gen.mjs,lib,agents,README.md,PROCESS.md} .claude/skills/openapi-types/
 ```
 
 커밋 메시지에 출처 저장소와 해시를 적어 두면 나중에 어느 버전인지 추적할 수 있습니다. 테스트까지 함께 두려면 `tests/`도 복사합니다.
@@ -89,13 +90,54 @@ git -C .claude/skills/openapi-types checkout --detach <커밋 해시>
 git add .claude/skills/openapi-types && git commit -m "Pin openapi-types skill to <커밋 해시>"
 ```
 
+### 받는 쪽: Codex
+
+Codex는 같은 `SKILL.md`를 읽습니다. 설치 위치만 다릅니다.
+
+| 범위 | Claude Code | Codex |
+| --- | --- | --- |
+| 개인(모든 프로젝트) | `~/.claude/skills/openapi-types` | `~/.agents/skills/openapi-types` |
+| 프로젝트 | `<프로젝트>/.claude/skills/openapi-types` | `<프로젝트>/.agents/skills/openapi-types` |
+
+폴더 이름은 `SKILL.md`의 `name`과 같은 `openapi-types`로 둡니다.
+
+**Codex 개인 스킬로 설치**
+
+```bash
+git clone <저장소 주소> ~/.agents/skills/openapi-types
+```
+
+```bash
+git -C ~/.agents/skills/openapi-types checkout --detach <커밋 해시>
+```
+
+**Codex 프로젝트 스킬로 설치.** 위의 A(복사) 또는 B(submodule) 방법에서 경로만 `.agents/skills/openapi-types`로 바꿉니다.
+
+```bash
+git submodule add <저장소 주소> .agents/skills/openapi-types
+```
+
+**Claude Code와 Codex를 함께 쓰는 경우.** 사본을 하나만 두고 Codex 쪽은 심볼릭 링크로 연결하면, 두 에이전트가 항상 같은 커밋을 씁니다. Codex는 심볼릭 링크로 된 스킬 폴더를 따라가서 읽습니다.
+
+```bash
+mkdir -p ~/.agents/skills && ln -s ~/.claude/skills/openapi-types ~/.agents/skills/openapi-types
+```
+
+프로젝트 스킬이라면 이렇게 연결합니다. 상대 경로 링크라서 저장소를 다른 곳에 클론해도 유지됩니다.
+
+```bash
+mkdir -p .agents/skills && ln -s ../../.claude/skills/openapi-types .agents/skills/openapi-types
+```
+
+Codex에서는 `/skills` 목록에서 고르거나 `$openapi-types`로 직접 부를 수 있습니다. 요청이 스킬 이름과 맞으면 Codex가 알아서 고르기도 합니다. Codex CLI 버전이나 설정(`omit_skill_descriptions`)에 따라 처음 보여 주는 스킬 목록에서 description이 빠질 수 있습니다. 자동 선택이 잘 안 되면 `$openapi-types`로 부르세요. 설치가 제대로 됐는지는 모델을 호출하지 않는 `codex debug prompt-input`의 출력에 `openapi-types`가 있는지로 확인할 수 있습니다.
+
 ### 설치 후 확인
 
 ```bash
 cd ~/.claude/skills/openapi-types && node --test
 ```
 
-모든 테스트가 통과해야 합니다. Claude Code를 다시 시작하면 스킬 목록에 `openapi-types`가 보입니다.
+모든 테스트가 통과해야 합니다. Claude Code는 다시 시작하면 스킬 목록에 `openapi-types`가 보입니다. Codex는 변경을 자동으로 감지하고, 안 보이면 다시 시작합니다. Codex 경로에 설치했다면 `cd ~/.agents/skills/openapi-types && node --test`로 확인합니다.
 
 ### 업데이트
 
