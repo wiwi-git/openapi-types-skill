@@ -113,9 +113,29 @@ git -C ~/.claude/skills/openapi-types diff HEAD <새 커밋 해시> -- gen.mjs l
 git -C ~/.claude/skills/openapi-types checkout --detach <새 커밋 해시>
 ```
 
-## 직접 실행
+## 무료로 쓰기 (Claude Code 없이 직접 실행)
 
-Claude 없이도 쓸 수 있습니다.
+Claude Code는 유료 구독(Pro/Max/Team/Enterprise)이나 API 키가 있어야 쓸 수 있습니다. 하지만 변환 자체는 `gen.mjs`가 하므로 **Node(20 이상)만 있으면 무료로 같은 결과**를 얻습니다. Claude Code에서 스킬로 실행한 결과와 바이트 단위로 같습니다.
+
+1. 저장소를 받고 공유받은 커밋 해시로 고정합니다(위 "공유와 설치"와 같음). 위치는 어디든 됩니다.
+
+   ```bash
+   git clone https://github.com/wiwi-git/openapi-types-skill.git ~/tools/openapi-types
+   ```
+
+   ```bash
+   git -C ~/tools/openapi-types checkout --detach <커밋 해시>
+   ```
+
+2. 아래 "직접 실행"의 명령으로 타입을 생성하고 확인합니다.
+
+Claude가 대신 해 주던 일은 직접 합니다.
+
+- 타입 검사: 프로젝트에 TypeScript가 있으면 `npx --no-install tsc --noEmit --strict --skipLibCheck src/api/schema.ts`
+- 경고 확인: stderr의 `경고:` 줄을 읽고, 반영되지 않은 키워드가 문제가 되는지 판단합니다.
+- 스크립트가 처리하지 못하는 스펙: 이슈로 남기거나 [SKILL.md](SKILL.md)의 "스크립트가 처리하지 못하는 패턴이 나오면" 절차대로 직접 고칩니다.
+
+## 직접 실행
 
 ```bash
 node gen.mjs openapi.json -o src/api/schema.ts
