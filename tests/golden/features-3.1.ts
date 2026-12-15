@@ -1,5 +1,5 @@
 // 이 파일은 openapi-types 스킬의 gen.mjs가 생성했습니다. 직접 수정하지 마세요.
-// generator: gen.mjs 1.0.0
+// generator: gen.mjs 2.0.0
 // source-sha256: d4462f185d4a0732a1f74cf746a9366ef0ef9d6d726b84866e5a840e7ff490ce
 // openapi: 3.1.0
 
@@ -105,3 +105,11 @@ export interface components {
     requestBodies: never;
     headers: never;
 }
+
+/** 응답 본문용 스키마: writeOnly 속성을 뺀 모양. readOnly/writeOnly 때문에 모양이 달라지는 스키마만 있습니다. */
+export type readSchemas = Record<string, never>;
+
+/** 요청 본문용 스키마: readOnly 속성을 뺀 모양. readOnly/writeOnly 때문에 모양이 달라지는 스키마만 있습니다. */
+export type writeSchemas = Record<string, never>;
+
+export type operations = Record<string, never>;

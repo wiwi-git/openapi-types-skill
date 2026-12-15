@@ -2,7 +2,7 @@
 
 OpenAPI 3.0/3.1 JSON 스키마를 TypeScript 타입으로 변환하는 Claude Code 스킬입니다.
 
-- 변환은 `gen.mjs` 스크립트 하나가 합니다. **npm 의존성이 0개**이고 Node 내장 모듈만 씁니다(Node 20 이상).
+- 변환은 `gen.mjs`와 `lib/`의 스크립트가 합니다. **npm 의존성이 0개**이고 Node 내장 모듈만 씁니다(Node 20 이상).
 - 같은 입력이면 바이트 단위로 같은 출력이 나옵니다. Claude는 스크립트를 실행하고 `tsc`로 검증하고, 필요하면 스크립트를 고치는 역할만 합니다.
 - 왜 만들었는지, 어떻게 설계했는지는 [PROCESS.md](PROCESS.md)에 있습니다.
 
@@ -10,7 +10,11 @@ OpenAPI 3.0/3.1 JSON 스키마를 TypeScript 타입으로 변환하는 Claude Co
 
 ```
 SKILL.md                 스킬 정의(Claude가 읽는 실행 절차)
-gen.mjs                  변환 스크립트
+gen.mjs                  진입점(CLI). 파싱 → 버전 어댑터 선택 → 타입 출력
+lib/json.mjs             키 순서를 보존하는 JSON 파서
+lib/versions/            버전별 어댑터(OpenAPI 3.0, 3.1)와 레지스트리. 새 버전은 여기에 추가
+lib/emit.mjs             버전에 의존하지 않는 타입 출력기
+lib/errors.mjs           오류 타입
 tests/gen.test.mjs       node --test 테스트
 tests/fixtures/*.json    예제 스키마
 tests/golden/*.ts        기대 출력(golden file)
@@ -20,7 +24,7 @@ tests/tsconfig.json
 
 ## 공유와 설치
 
-npm 레지스트리를 거치지 않고 **git 저장소 주소로 공유하고, 커밋 해시로 고정**합니다. `package.json`도, `postinstall` 같은 설치 스크립트도 없습니다. 설치는 파일을 복사하는 것으로 끝나고, 실행되는 코드는 직접 읽을 수 있는 `gen.mjs` 하나입니다.
+npm 레지스트리를 거치지 않고 **git 저장소 주소로 공유하고, 커밋 해시로 고정**합니다. `package.json`도, `postinstall` 같은 설치 스크립트도 없습니다. 설치는 파일을 복사하는 것으로 끝나고, 실행되는 코드는 직접 읽을 수 있는 `gen.mjs`와 `lib/*.mjs`뿐입니다.
 
 ### 공유하는 쪽
 
@@ -66,7 +70,7 @@ git -C /tmp/openapi-types checkout --detach <커밋 해시>
 ```
 
 ```bash
-mkdir -p .claude/skills/openapi-types && cp /tmp/openapi-types/{SKILL.md,gen.mjs,README.md,PROCESS.md} .claude/skills/openapi-types/
+mkdir -p .claude/skills/openapi-types && cp -R /tmp/openapi-types/{SKILL.md,gen.mjs,lib,README.md,PROCESS.md} .claude/skills/openapi-types/
 ```
 
 커밋 메시지에 출처 저장소와 해시를 적어 두면 나중에 어느 버전인지 추적할 수 있습니다. 테스트까지 함께 두려면 `tests/`도 복사합니다.
@@ -91,7 +95,7 @@ git add .claude/skills/openapi-types && git commit -m "Pin openapi-types skill t
 cd ~/.claude/skills/openapi-types && node --test
 ```
 
-21개 테스트가 모두 통과해야 합니다. Claude Code를 다시 시작하면 스킬 목록에 `openapi-types`가 보입니다.
+모든 테스트가 통과해야 합니다. Claude Code를 다시 시작하면 스킬 목록에 `openapi-types`가 보입니다.
 
 ### 업데이트
 
@@ -102,7 +106,7 @@ git -C ~/.claude/skills/openapi-types fetch
 ```
 
 ```bash
-git -C ~/.claude/skills/openapi-types diff HEAD <새 커밋 해시> -- gen.mjs
+git -C ~/.claude/skills/openapi-types diff HEAD <새 커밋 해시> -- gen.mjs lib
 ```
 
 ```bash
@@ -132,5 +136,7 @@ node --test
 ```bash
 npx --no-install tsc -p tests/tsconfig.json
 ```
+
+새 OpenAPI/Swagger 버전을 지원하려면 [lib/versions/README.md](lib/versions/README.md)의 절차를 따르세요. 어댑터 파일 하나를 추가하고 레지스트리에 등록하면 됩니다.
 
 golden 파일을 갱신할 때는 `UPDATE_GOLDEN=1 node --test`를 실행한 뒤 `git diff tests/golden`을 직접 검토하세요.

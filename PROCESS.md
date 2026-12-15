@@ -40,6 +40,9 @@ npm 패키지는 설치 시점에 의존성 트리 전체를 받아 오고, `pos
 | `additionalProperties`와 속성이 함께 있을 때 | 처음에는 `{...} & { [key: string]: T }` 교차 타입을 썼다. 그런데 tsc 검사에서 이 타입에는 객체 리터럴을 대입할 수 없다는 것이 드러났다. 그래서 인덱스 시그니처 타입을 `T \| 속성 타입들 \| undefined`로 넓힌 단일 객체 타입으로 바꿨다. |
 | Swagger 2.0은 감지해 거부 | 2.0과 3.x는 구조가 달라서 "대충 동작"하면 조용히 틀린 타입이 나온다. `swagger` 키가 보이면 바로 명확한 오류를 낸다. |
 | 무시하는 키워드는 경고 | `not`, `prefixItems`, `patternProperties`, `if/then/else` 등은 타입에 반영하지 않고 stderr에 경고한다. 조용히 넘어가지 않으므로 Claude가 스크립트를 고칠지 판단할 수 있다. |
+| readOnly/writeOnly 뷰 | `components["schemas"]`는 모든 속성을 담은 전체 타입으로 그대로 둔다(기존 코드 호환). 그 위에 `readSchemas`(응답용, writeOnly 제외)와 `writeSchemas`(요청용, readOnly 제외)를 따로 만든다. 요청·응답 본문은 각 뷰를 참조한다. 뷰에는 모양이 실제로 달라지는 스키마만 넣는다. 그런 속성을 직접 가졌거나 그런 스키마를 참조하는 스키마를 고정점 반복으로 찾는다. 그래서 readOnly/writeOnly가 없는 스펙에서는 뷰가 비고 참조도 그대로다. openapi-typescript의 `$Read<T>`/`$Write<T>` 표시 방식은 openapi-fetch 같은 별도 헬퍼가 있어야 벗겨 쓸 수 있어서 택하지 않았다. |
+| operations 인터페이스 | `operationId`가 있는 연산의 본문은 `operations["id"]`에 두고, `paths`에서는 그것을 참조한다. 없는 연산은 전처럼 `paths`에 펼친다. 같은 `operationId`가 두 번 나오면 어느 쪽을 쓸지 모호하므로 오류다. JSDoc에 적던 `operationId:` 줄은 참조로 드러나므로 뺐다. |
+| 버전 어댑터 구조 | 버전마다 다른 부분은 `lib/versions/`의 어댑터(`detect`, `headerLine`, `normalize`)가 맡고, 출력기 `lib/emit.mjs`는 버전을 모른다. 어댑터는 문서를 "내부 모델"(OpenAPI 3.x 구조)로 바꾼다. 새 버전은 어댑터 파일 하나와 레지스트리 한 줄로 추가한다. 지원하지 않는 버전(Swagger 2.0)은 `UNSUPPORTED` 목록에서 명확한 메시지로 거부한다. |
 | `--check` 모드 | 재생성 결과와 기존 파일을 바이트 비교한다. 결정성 확인과 CI의 "스펙과 타입 동기화" 검사에 함께 쓴다. |
 
 ## 3. 진행 기록
@@ -47,23 +50,25 @@ npm 패키지는 설치 시점에 의존성 트리 전체를 받아 오고, `pos
 1. **저장소 준비.** 빈 폴더에서 `git init`. 커밋은 사용자가 요청할 때만 하기로 함.
 2. **검증용 TypeScript 준비.** 이 PC에는 tsc가 없었다. 검증에만 쓰려고 `typescript@5.9.3`을 저장소 밖 임시 폴더에 `--ignore-scripts`로 설치했다. 이 패키지는 의존성이 없다. 저장소에는 아무 패키지도 추가하지 않았다.
 3. **`gen.mjs` 1차 작성.** 키 순서를 보존하는 JSON 파서, `$ref` 해석, 스키마→타입 변환, paths/components 출력, CLI(`-o`, `--check`)를 작성했다.
-4. **도구가 문자를 바꾼 문제.** 정규식에 적은 ` ` 이스케이프가 파일 작성 중 실제 U+2028 문자로 바뀌어 저장됐다. U+2028은 JS에서 줄바꿈이라 정규식 리터럴이 깨졌다. 바이트를 확인한 뒤 이스케이프 표기로 되돌렸다. 교훈: 소스에 비ASCII 제어 문자를 날것으로 두지 않는다.
+4. **도구가 문자를 바꾼 문제.** 정규식에 적은 `\u2028` 이스케이프가 파일 작성 중 실제 U+2028 문자로 바뀌어 저장됐다. U+2028은 JS에서 줄바꿈이라 정규식 리터럴이 깨졌다. 바이트를 확인한 뒤 이스케이프 표기로 되돌렸다. 교훈: 소스에 비ASCII 제어 문자를 날것으로 두지 않는다.
 5. **예제 스키마 2개 작성.** `petstore-3.0.json`은 3.0 기능 전반(nullable, allOf/oneOf/anyOf, enum, additionalProperties, 컴포넌트 `$ref`, 헤더, 경로 수준 파라미터, 응답 코드 순서 404→200)을 다룬다. `features-3.1.json`은 3.1 type 배열, const, 재귀, 주석 주입 시도, 특수 속성 이름, 별칭 순환을 다룬다.
 6. **순환 참조 실험.** 별칭 순환(A→B→A)만 `unknown`으로 처리했더니, tsc 실험에서 `allOf: [자기 자신]`, `oneOf`를 통한 상호 참조, `items: 자기 자신`도 TS2502를 낸다는 것을 확인했다. 반면 객체 속성과 `additionalProperties` 안의 재귀는 문제없었다. 이 결과에 맞춰 "바로 돌아오는 참조" 그래프를 만들고, 그 그래프의 순환에 속한 스키마만 `unknown`으로 두도록 바꿨다.
 7. **의미 검사 추가.** `tests/typecheck/usage.ts`에 실제 값을 대입하고, 틀린 값에는 `@ts-expect-error`를 달아 생성된 타입의 의미를 tsc로 확인했다. 이 과정에서 `additionalProperties` 교차 타입 문제(설계 결정 표 참고)를 발견해 고쳤다.
 8. **테스트 작성.** `node --test` 21개. golden 비교, 결정성(같은 프로세스 2회, 별도 프로세스 2회의 stdout/stderr 바이트 비교), `--check`, 키 순서, 이스케이프(주석, 속성 이름, enum, 경로), 오류(Swagger 2.0, 버전, YAML, 외부 `$ref`, 없는 대상, 중복 키, 깊은 중첩), 순환, nullable 규칙, 괄호 우선순위를 확인한다. golden 출력은 Node 내장 `module.stripTypeScriptTypes`로 문법도 확인한다(Node 22.13 이상에서만, 없으면 건너뜀).
-9. **최종 검증.** `node --test` 21/21 통과. `tsc -p tests/tsconfig.json`(strict) 통과. `--check` 일치 확인.
+9. **최종 검증.** `node --test` 21/21 통과. `tsc -p tests/tsconfig.json`(strict) 통과. `--check` 일치 확인. 커밋 후 GitHub 공개 저장소(wiwi-git/openapi-types-skill)에 푸시.
+10. **버전 확장을 위한 리팩터링.** 한 파일이던 `gen.mjs`를 `lib/json.mjs`(파서), `lib/versions/`(버전 어댑터와 레지스트리), `lib/emit.mjs`(출력기), `lib/errors.mjs`로 나눴다. `gen.mjs`는 진입점과 CLI만 남았다. 기존 golden 파일은 한 바이트도 바뀌지 않았고, 그래서 출력 형식 `VERSION`(1.0.0)도 그대로 뒀다. 바뀐 것은 Swagger 2.0과 미지원 버전 오류 메시지 하나뿐이다. 지원 버전 목록을 레지스트리에서 만들게 되면서 문구가 달라졌다. 테스트를 5개 추가해 26개가 됐다. 추가한 것은 어댑터 계약 검사, 예제마다 어댑터가 정확히 하나 고르는지, 두 어댑터가 겹칠 때의 오류, `orderedObject` 순서 보존, 확장성이다. 확장성 테스트는 장난감 Swagger 2.0 어댑터를 레지스트리에 끼우는 것만으로 출력기 수정 없이 동작하는지 본다. 추가 절차는 `lib/versions/README.md`에 정리했다.
+11. **operations 인터페이스와 readOnly/writeOnly 뷰 추가.** openapi-typescript와 비교해 실무에서 아쉬운 두 가지를 넣었다(설계 결정 표 참고). 출력이 바뀌었으므로 출력 형식 `VERSION`을 2.0.0으로 올리고 golden을 갱신했다. 바뀐 점은 세 가지다. `paths`의 연산이 `operations` 참조로 바뀌었고, `readSchemas`/`writeSchemas`/`operations` 선언이 늘었고, 요청·응답 본문이 뷰를 참조한다. petstore 예제에는 writeOnly `password`와 Pet 전체를 받는 PUT을 추가했다. `usage.ts`에서는 요청에 readOnly 속성을 넣거나 응답에 writeOnly 속성을 넣으면 tsc 오류가 나는지 확인한다. 테스트는 6개 늘어 32개다. 모든 속성이 빠진 경우는 `Record<string, never>`가 된다. 전체 타입이 선언 안 된 속성을 받지 않는 규칙과 맞춘 것이다.
 
 ## 4. 한계
 
-- **입력 형식.** JSON만 지원한다. YAML, Swagger 2.0, 여러 파일로 나뉜 스펙(외부 `$ref`)은 지원하지 않는다. 미리 3.x 단일 JSON으로 만들어야 한다.
+- **입력 형식.** JSON만 지원한다. 지원 버전은 OpenAPI 3.0.x, 3.1.x다. Swagger 2.0이나 3.2 지원은 어댑터 구조로 추가할 수 있지만 아직 구현하지 않았다. YAML, Swagger 2.0, 여러 파일로 나뉜 스펙(외부 `$ref`)은 지원하지 않는다. 미리 3.x 단일 JSON으로 만들어야 한다.
 - **`$ref` 위치.** `#/components/{schemas,responses,parameters,requestBodies,headers}/<이름>`만 지원한다. 스키마 내부 경로(`.../Pet/properties/name`), `#/paths/...`, `$defs`, `$id`/`$anchor`, `$dynamicRef`, path item `$ref`는 오류를 내거나 무시한다.
 - **반영하지 않는 키워드.** `not`, `prefixItems`(튜플), `patternProperties`, `if/then/else`, `dependentSchemas`, `unevaluated*`, `contains`, `propertyNames`는 경고만 낸다. `discriminator`는 경고 없이 무시한다. `oneOf` 유니온은 그대로 나오지만 판별 필드를 주입하지는 않는다.
-- **readOnly/writeOnly.** 요청과 응답 타입을 따로 나누지 않는다. `readOnly` 속성도 요청 본문 타입에 그대로 포함된다.
+- **readOnly/writeOnly.** 요청·응답 본문에서만 나눈다. 파라미터, 헤더, `components["schemas"]`는 전체 타입이다. 속성 스키마에 붙은 표시만 본다. 스키마 자체(`components.schemas.X`)에 붙은 `readOnly`나 `items` 안의 표시는 보지 않는다. 빠진 속성 대신 `readonly` 수식어를 붙이지도 않는다.
 - **format.** `date-time`, `binary` 등의 format은 모두 기본 타입(`string`, `number`)으로 나온다. `Date`나 `Blob`으로 바꾸지 않는다.
 - **오브젝트/배열 리터럴의 enum, const.** `unknown`으로 둔다.
 - **바로 돌아오는 순환 스키마.** `unknown`이 되어 그 스키마의 타입 정보가 사라진다(경고가 나온다).
 - **`additionalProperties`와 속성이 함께 있는 객체.** 인덱스 시그니처가 속성 타입까지 포함하도록 넓어지므로, 임의 키의 값 타입이 실제보다 느슨하다.
-- **생성하지 않는 것.** `webhooks`(경고), `callbacks`, `links`, `securitySchemes`, `operationId`별 `operations` 인터페이스, 런타임 코드(fetch 클라이언트).
+- **생성하지 않는 것.** `webhooks`(경고), `callbacks`, `links`, `securitySchemes`, 런타임 코드(fetch 클라이언트).
 - **헤더 이름 대소문자.** HTTP 헤더는 대소문자를 구분하지 않지만 타입에서는 스펙에 적힌 그대로 구분한다.
 - **런타임.** Node 20 이상. Node가 바뀌어도 출력이 같도록 설계했지만, `JSON.stringify`, `Number` → 문자열 변환처럼 표준이 정한 동작에 기대고 있다.

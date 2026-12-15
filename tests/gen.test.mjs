@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, basename } from 'node:path';
 import * as nodeModule from 'node:module';
-import { generate, GenError } from '../gen.mjs';
+import { generate, GenError, ADAPTERS, UNSUPPORTED, detectAdapter, parseJson, keysOf, orderedObject, setKey } from '../gen.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = dirname(here);
@@ -80,9 +80,11 @@ test('이스케이프: description의 */ 는 주석을 닫지 못한다', () => 
   assert.ok(!output.includes('evil */'));
   assert.ok(output.includes('evil *\\/ export const pwned = 1; /*'));
   assert.ok(output.includes('x*\\/y'));
-  // 주석 밖에 export 문이 생기지 않았는지: 생성되는 export는 paths, components 두 개뿐이어야 함
+  // 주석 밖에 export 문이 생기지 않았는지: 생성되는 export는 paths, components, readSchemas, writeSchemas, operations 다섯 개뿐
   const stripped = output.replace(/\/\*\*[\s\S]*?\*\//g, '');
-  assert.equal((stripped.match(/export /g) || []).length, 2);
+  assert.deepEqual(stripped.match(/^export \w+ \w+/gm), [
+    'export type paths', 'export interface components', 'export type readSchemas', 'export type writeSchemas', 'export type operations',
+  ]);
   assertParsesAsTs(output);
 });
 
@@ -125,7 +127,7 @@ test('이스케이프: enum 문자열과 컴포넌트·경로 이름도 문자�
 const rejects = (text, re) => assert.throws(() => generate(text), (e) => e instanceof GenError && re.test(e.message));
 
 test('오류: Swagger 2.0 입력은 명확한 메시지로 거부한다', () => {
-  rejects(JSON.stringify({ swagger: '2.0', info: {}, paths: {} }), /Swagger 2\.0 문서입니다.*OpenAPI 3\.0\/3\.1만 지원/);
+  rejects(JSON.stringify({ swagger: '2.0', info: {}, paths: {} }), /Swagger 2\.0 문서입니다.*OpenAPI 3\.0\.x \/ OpenAPI 3\.1\.x만 지원/);
 });
 
 test('오류: 지원하지 않는 openapi 버전', () => {
@@ -196,4 +198,149 @@ test('교차 타입 안의 합집합은 괄호로 감싼다', () => {
     X: { type: 'object', properties: { a: { type: 'string' } }, oneOf: [{ type: 'object' }, { type: 'string' }] },
   }));
   assert.match(output, /X: \{\n {12}a\?: string;\n {8}\} & \(\{\n {12}\[key: string\]: unknown;\n {8}\} \| string\);/);
+});
+
+// ── 버전 어댑터 ──
+test('어댑터 계약: 필수 필드가 있고 id가 겹치지 않는다', () => {
+  const ids = new Set();
+  for (const a of ADAPTERS) {
+    assert.equal(typeof a.id, 'string');
+    assert.equal(typeof a.label, 'string');
+    for (const fn of ['detect', 'headerLine', 'normalize']) assert.equal(typeof a[fn], 'function', `${a.id}.${fn}`);
+    assert.ok(!ids.has(a.id), `중복 id ${a.id}`);
+    ids.add(a.id);
+  }
+});
+
+test('어댑터 판별: 예제마다 정확히 하나의 어댑터가 고른다', () => {
+  const expected = { 'petstore-3.0.json': 'openapi-3.0', 'features-3.1.json': 'openapi-3.1' };
+  for (const f of fixtures) {
+    const d = parseJson(readFileSync(join(here, 'fixtures', f), 'utf8'));
+    assert.equal(ADAPTERS.filter((a) => a.detect(d)).length, 1, f);
+    if (expected[f]) assert.equal(detectAdapter(d).id, expected[f]);
+  }
+  for (const v of ['3.0', '3.0.0', '3.0.4', '3.1', '3.1.1']) assert.equal(ADAPTERS.filter((a) => a.detect({ openapi: v })).length, 1, v);
+  for (const v of ['3.2.0', '3.10.0', '2.0', '3.0.0-rc', 3.0]) assert.equal(ADAPTERS.filter((a) => a.detect({ openapi: v })).length, 0, String(v));
+});
+
+test('어댑터 판별: 두 어댑터가 동시에 고르면 오류', () => {
+  const greedy = { id: 'greedy', label: 'Greedy', detect: () => true, headerLine: () => 'x', normalize: (d) => d };
+  assert.throws(() => generate(schemasDoc({}), { adapters: [...ADAPTERS, greedy] }), /여러 버전 어댑터.*openapi-3\.1, greedy/);
+});
+
+// 새 버전을 추가하는 방법의 예시이자 확장성 테스트.
+// 장난감 "Swagger 2.0(definitions만)" 어댑터를 끼워 넣어, 출력기를 고치지 않고 새 버전을 지원할 수 있는지 본다.
+test('확장성: 레지스트리에 어댑터를 추가하면 출력기 수정 없이 새 버전을 처리한다', () => {
+  const rewriteRefs = (v) => {
+    if (Array.isArray(v)) return v.map(rewriteRefs);
+    if (v === null || typeof v !== 'object') return v;
+    return orderedObject(keysOf(v).map((k) => [k, k === '$ref' && typeof v[k] === 'string'
+      ? v[k].replace(/^#\/definitions\//, '#/components/schemas/') : rewriteRefs(v[k])]));
+  };
+  const toySwagger2 = {
+    id: 'toy-swagger-2.0',
+    label: 'Swagger 2.0 (definitions만)',
+    detect: (d) => d.swagger === '2.0',
+    headerLine: (d) => `swagger: ${d.swagger}`,
+    normalize: (d, { warn }) => {
+      if ('paths' in d) warn('#/paths', '장난감 어댑터라 paths는 버립니다');
+      const m = orderedObject([['openapi', '3.0.3']]);
+      setKey(m, 'components', orderedObject([['schemas', rewriteRefs(d.definitions)]]));
+      return m;
+    },
+  };
+  const text = JSON.stringify({
+    swagger: '2.0', paths: {},
+    definitions: { Pet: { type: 'object', required: ['id'], properties: { id: { type: 'integer' }, owner: { $ref: '#/definitions/User' } } }, User: { type: 'string', enum: ['a', 'b'] } },
+  });
+  // 기본 레지스트리에서는 Swagger 2.0을 거부
+  assert.throws(() => generate(text), /Swagger 2\.0 문서입니다/);
+  // 어댑터를 추가하고 UNSUPPORTED에서 빼면 처리된다
+  const opts = { adapters: [...ADAPTERS, toySwagger2], unsupported: UNSUPPORTED.filter((u) => !u.detect({ swagger: '2.0' })) };
+  const r = generate(text, opts);
+  assert.equal(r.adapter, 'toy-swagger-2.0');
+  assert.ok(r.output.includes('// swagger: 2.0\n'));
+  assert.ok(r.output.includes('            owner?: components["schemas"]["User"];'));
+  assert.ok(r.output.includes('        User: "a" | "b";'));
+  assert.deepEqual(r.warnings, ['#/paths: 장난감 어댑터라 paths는 버립니다']);
+  assert.equal(generate(text, opts).output, r.output);
+  assertParsesAsTs(r.output);
+});
+
+test('orderedObject: 정수형 키도 넣은 순서를 지키고, setKey는 기존 키 위치를 유지한다', () => {
+  const o = orderedObject([['b', 1], ['200', 2], ['a', 3], ['10', 4]]);
+  setKey(o, '200', 'x');
+  setKey(o, 'z', 5);
+  assert.deepEqual(keysOf(o), ['b', '200', 'a', '10', 'z']);
+  assert.equal(o['200'], 'x');
+});
+
+// ── operations ──
+const op = (operationId, extra = {}) => ({ ...(operationId === undefined ? {} : { operationId }), responses: { '200': { description: 'ok' } }, ...extra });
+
+test('operations: operationId가 있으면 operations로 옮기고 paths에서 참조한다', () => {
+  const { output } = generate(doc({ paths: {
+    '/a': { get: op('getA', { summary: 'Get A' }), post: op(undefined) },
+    '/b': { delete: op('delete-b') },
+  } }));
+  assert.ok(output.includes('        /** Get A */\n        get: operations["getA"];'));
+  assert.match(output, /\n {8}post: \{\n {12}responses: \{/);
+  assert.ok(output.includes('        delete: operations["delete-b"];'));
+  assert.match(output, /export interface operations \{\n {4}\/\*\* Get A \*\/\n {4}getA: \{\n {8}responses: \{/);
+  assert.ok(output.includes('\n    "delete-b": {\n'));
+  assertParsesAsTs(output);
+});
+
+test('operations: operationId 중복과 잘못된 값은 오류', () => {
+  rejects(doc({ paths: { '/a': { get: op('same') }, '/b': { get: op('same') } } }), /operationId "same"가 중복됩니다\(먼저 나온 곳: #\/paths\/~1a\/get\)/);
+  rejects(doc({ paths: { '/a': { get: op('') } } }), /operationId는 비어 있지 않은 문자열/);
+  rejects(doc({ paths: { '/a': { get: op(42) } } }), /operationId는 비어 있지 않은 문자열/);
+});
+
+// ── readOnly / writeOnly ──
+const rwDoc = (schemas, paths = {}) => doc({ paths, components: { schemas } });
+const body = (schema) => ({ requestBody: { content: { 'application/json': { schema } } }, responses: { '200': { description: 'ok', content: { 'application/json': { schema } } } } });
+
+test('readOnly/writeOnly: 요청에는 readOnly를, 응답에는 writeOnly를 뺀 뷰를 쓴다(required여도)', () => {
+  const { output } = generate(rwDoc({
+    User: { type: 'object', required: ['id', 'password', 'name'], properties: {
+      id: { type: 'string', readOnly: true }, password: { type: 'string', writeOnly: true }, name: { type: 'string' } } },
+  }, { '/u': { post: body({ $ref: '#/components/schemas/User' }) } }));
+  // 전체 타입은 그대로
+  assert.match(output, /User: \{\n {12}id: string;\n {12}password: string;\n {12}name: string;\n {8}\};/);
+  assert.match(output, /export interface readSchemas \{\n {4}User: \{\n {8}id: string;\n {8}name: string;\n {4}\};\n\}/);
+  assert.match(output, /export interface writeSchemas \{\n {4}User: \{\n {8}password: string;\n {8}name: string;\n {4}\};\n\}/);
+  assert.match(output, /requestBody\?: \{\n {16}content: \{\n {20}"application\/json": writeSchemas\["User"\];/);
+  assert.ok(output.includes('"application/json": readSchemas["User"];'));
+  assertParsesAsTs(output);
+});
+
+test('readOnly/writeOnly: 참조를 따라 영향이 전파되고, 영향 없는 스키마는 components를 그대로 참조한다', () => {
+  const { output } = generate(rwDoc({
+    Secret: { type: 'object', properties: { pw: { type: 'string', writeOnly: true }, hint: { type: 'string' } } },
+    Holder: { type: 'object', properties: { s: { $ref: '#/components/schemas/Secret' }, list: { type: 'array', items: { $ref: '#/components/schemas/Plain' } } } },
+    Wrapper: { allOf: [{ $ref: '#/components/schemas/Holder' }] },
+    Plain: { type: 'object', properties: { x: { type: 'string' } } },
+  }));
+  assert.match(output, /export interface readSchemas \{\n {4}Secret: [\s\S]*\n {4}Holder: \{\n {8}s\?: readSchemas\["Secret"\];\n {8}list\?: components\["schemas"\]\["Plain"\]\[\];\n {4}\};\n {4}Wrapper: readSchemas\["Holder"\];\n\}/);
+  assert.ok(!/readSchemas \{[\s\S]*Plain:/.test(output));
+  assert.ok(output.includes('export type writeSchemas = Record<string, never>;'));
+  assertParsesAsTs(output);
+});
+
+test('readOnly/writeOnly: 3.1의 $ref 옆 readOnly, 인라인 요청 스키마, additionalProperties 인덱스', () => {
+  const { output } = generate(rwDoc({
+    Id: { type: 'string' },
+    M: { type: 'object', properties: { id: { $ref: '#/components/schemas/Id', readOnly: true }, n: { type: 'number' } }, additionalProperties: { type: 'boolean' } },
+  }, { '/m': { post: body({ type: 'object', required: ['at'], properties: { at: { type: 'string', readOnly: true }, v: { type: 'integer' } } }) } }));
+  assert.match(output, /export interface writeSchemas \{\n {4}M: \{\n {8}n\?: number;\n {8}\[key: string\]: boolean \| number \| undefined;\n {4}\};\n\}/);
+  // 인라인 요청 스키마에서도 readOnly 속성 at이 빠지고, 응답 쪽에는 남는다
+  assert.match(output, /requestBody\?: \{\n {16}content: \{\n {20}"application\/json": \{\n {24}v\?: number;\n {20}\};/);
+  assert.match(output, /"application\/json": \{\n {28}at: string;\n {28}v\?: number;/);
+  assertParsesAsTs(output);
+});
+
+test('readOnly/writeOnly: 모든 속성이 빠지면 보낼 속성이 없는 Record<string, never>가 된다', () => {
+  const { output } = generate(rwDoc({ R: { type: 'object', properties: { id: { type: 'string', readOnly: true } } } }));
+  assert.match(output, /export interface writeSchemas \{\n {4}R: Record<string, never>;\n\}/);
 });

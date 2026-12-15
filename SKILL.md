@@ -5,19 +5,19 @@ description: OpenAPI 3.0/3.1 (스웨거) JSON 스키마를 TypeScript 타입 파
 
 # openapi-types
 
-OpenAPI 스키마를 TypeScript 타입으로 바꾸는 일은 **이 디렉터리의 `gen.mjs`가 한다.** Claude는 스크립트를 실행하고, 결과를 검증하고, 스크립트가 처리하지 못하는 패턴이 나오면 스크립트를 고친다.
+OpenAPI 스키마를 TypeScript 타입으로 바꾸는 일은 **이 디렉터리의 `gen.mjs`(와 `lib/`)가 한다.** Claude는 스크립트를 실행하고, 결과를 검증하고, 스크립트가 처리하지 못하는 패턴이 나오면 스크립트를 고친다.
 
 ## 원칙
 
-- 타입 파일을 직접 쓰거나 생성된 파일을 손으로 고치지 않는다. 같은 소스에서 매번 같은 결과가 나와야 하는데, 손으로 쓴 결과는 그 보장을 깬다. 출력이 틀렸으면 `gen.mjs`를 고친다.
-- npm 패키지를 설치하지 않는다. `gen.mjs`는 Node 내장 모듈만 쓴다(Node 20 이상).
+- 타입 파일을 직접 쓰거나 생성된 파일을 손으로 고치지 않는다. 같은 소스에서 매번 같은 결과가 나와야 하는데, 손으로 쓴 결과는 그 보장을 깬다. 출력이 틀렸으면 스크립트를 고친다.
+- npm 패키지를 설치하지 않는다. 스크립트는 Node 내장 모듈만 쓴다(Node 20 이상).
 - 아래에서 `<SKILL_DIR>`은 이 `SKILL.md`가 있는 디렉터리다(스킬을 불러올 때 표시되는 base directory).
 
 ## 입력 조건
 
 - OpenAPI **3.0.x / 3.1.x, JSON**만 받는다.
 - YAML이면 사용자에게 JSON으로 내보내 달라고 하거나, 이미 신뢰하는 도구로 변환한다. 이 스킬 때문에 YAML 파서 패키지를 새로 설치하지 않는다.
-- Swagger 2.0이면 스크립트가 오류를 낸다. 3.x로 변환된 스펙을 받아야 한다.
+- Swagger 2.0이면 스크립트가 오류를 낸다. 3.x로 변환된 스펙을 받거나, 사용자가 원하면 아래 "새 버전 지원 추가" 절차로 지원을 추가한다.
 - 외부 파일·URL `$ref`가 있으면 스크립트가 오류를 낸다. 하나의 파일로 번들된 스펙을 받아야 한다.
 
 ## 실행 절차
@@ -57,10 +57,10 @@ OpenAPI 스키마를 TypeScript 타입으로 바꾸는 일은 **이 디렉터리
 3. 테스트를 먼저 추가한다.
    - 규칙 하나를 확인하는 경우: `tests/gen.test.mjs`에 작은 테스트를 추가한다.
    - 출력 모양 전체를 고정해야 하는 경우: `tests/fixtures/<이름>.json`을 추가한다. 그러면 golden 테스트가 자동으로 `tests/golden/<이름>.ts`와 비교한다.
-4. `gen.mjs`를 고친다. 지켜야 할 것:
+4. 스크립트를 고친다. 어디를 고칠지는 이렇게 정한다. 특정 버전의 문법 차이는 `lib/versions/<버전>.mjs`, 모든 버전에 공통인 타입 출력 규칙은 `lib/emit.mjs`, JSON 읽기는 `lib/json.mjs`. 지켜야 할 것:
    - 결정성. `Date`, 난수, 파일 경로, 환경 변수, 로캘 정렬, 객체 키 재정렬을 쓰지 않는다. 순서는 항상 입력 JSON 순서를 따른다.
    - 보안. 주석에는 `docLines()`, 속성 이름에는 `propKey()`, 문자열 리터럴에는 `JSON.stringify`만 쓴다. 입력 문자열을 출력에 그대로 붙이지 않는다. 외부 `$ref`를 따라가지 않는다.
-   - 의존성 0개. `import`는 `node:` 내장 모듈만.
+   - 의존성 0개. `import`는 `node:` 내장 모듈과 이 저장소의 상대 경로 파일만.
 5. golden을 갱신하고 **diff를 직접 읽어** 의도한 변경만 있는지 확인한다.
 
    ```bash
@@ -76,26 +76,44 @@ OpenAPI 스키마를 TypeScript 타입으로 바꾸는 일은 **이 디렉터리
    ```
 
    `tests/typecheck/usage.ts`는 생성된 타입의 의미(필수/선택, enum, nullable 등)를 `@ts-expect-error`로 확인한다. 새 규칙을 추가했으면 여기도 한 줄 추가한다.
-7. 출력 형식이 바뀌면 `gen.mjs`의 `VERSION`을 올리고 `PROCESS.md` 진행 기록에 한 줄 남긴다. 커밋은 사용자가 요청할 때만 한다.
+7. 출력이 한 바이트라도 바뀌면 `gen.mjs`의 `VERSION`(출력 형식 버전)을 올리고 `PROCESS.md` 진행 기록에 한 줄 남긴다. 커밋은 사용자가 요청할 때만 한다.
+
+## 새 버전 지원 추가 (예: Swagger 2.0, OpenAPI 3.2)
+
+사용자가 요청한 경우에만 한다. 절차는 `lib/versions/README.md`에 있다. 요약하면 이렇다.
+
+1. `tests/fixtures/`에 그 버전의 예제를 넣고, 기대 출력 `tests/golden/`을 정한다.
+2. `lib/versions/<id>.mjs` 어댑터를 만든다. `detect`, `headerLine`, `normalize`를 갖추고, `normalize`는 문서를 내부 모델(OpenAPI 3.x 구조)로 바꾼다. 새 객체는 `orderedObject`로 만든다.
+3. `lib/versions/index.mjs`의 `ADAPTERS`에 등록하고, `UNSUPPORTED`에 있었다면 지운다.
+4. `lib/emit.mjs`는 가능하면 고치지 않는다. 기존 golden이 바뀌면 다른 버전의 동작을 건드린 것이다.
+5. 위 "스크립트 고치기"의 5~7단계로 검증한다.
 
 ## 출력 형태
 
 ```ts
 export interface paths {
     "/pets/{petId}": {
-        get: {
-            parameters: { path: { petId: string } };
-            requestBody?: { content: { "application/json": ... } };
-            responses: { "200": { content: { "application/json": components["schemas"]["Pet"] } } };
-        };
+        get: operations["showPetById"];      // operationId가 있으면 operations를 참조
+        delete: { parameters: ...; responses: ... };  // 없으면 그 자리에 펼침
     };
 }
 export interface components {
-    schemas: { Pet: { ... } };
+    schemas: { Pet: { ... } };            // 모든 속성을 담은 전체 타입
     responses: ...; parameters: ...; requestBodies: ...; headers: ...;
+}
+export interface readSchemas { Pet: { ... } }   // 응답 본문용: writeOnly 속성 제외
+export interface writeSchemas { Pet: { ... } }  // 요청 본문용: readOnly 속성 제외
+export interface operations {
+    showPetById: {
+        parameters: { path: { petId: string } };
+        requestBody?: { content: { "application/json": writeSchemas["Pet"] } };
+        responses: { "200": { content: { "application/json": readSchemas["Pet"] } } };
+    };
 }
 ```
 
-사용 예: `components["schemas"]["Pet"]`, `paths["/pets"]["get"]["responses"]["200"]["content"]["application/json"]`.
+- 요청 본문(`requestBody`, `components.requestBodies`)의 스키마는 `writeSchemas`를, 응답 본문(`responses`, `components.responses`)의 스키마는 `readSchemas`를 참조한다. 뷰에는 readOnly/writeOnly 때문에 모양이 실제로 달라지는 스키마만 들어가고, 나머지는 `components["schemas"]`를 그대로 참조한다. 파라미터와 헤더는 전체 타입을 쓴다.
+- `operationId`가 중복되면 오류다.
+- 사용 예: `components["schemas"]["Pet"]`, `operations["listPets"]["responses"]["200"]["content"]["application/json"]`, `paths["/pets"]["get"]["parameters"]["query"]`.
 
 지원 범위와 한계는 `PROCESS.md`의 "한계" 절에 있다.

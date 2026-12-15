@@ -1,6 +1,6 @@
 // 생성된 타입이 "의도한 의미"를 갖는지 tsc로 확인하는 파일입니다. 실행되지 않고 타입 검사만 합니다.
 // 검사: tsc -p tests/tsconfig.json
-import type { components as P, paths as PP } from '../golden/petstore-3.0.ts';
+import type { components as P, paths as PP, operations as PO, readSchemas as PR, writeSchemas as PW } from '../golden/petstore-3.0.ts';
 import type { components as F, paths as FP } from '../golden/features-3.1.ts';
 
 type Pet = P['schemas']['Pet'];
@@ -45,4 +45,24 @@ const sort: FP['/trees/{id}']['get']['parameters']['query']['sort'] = 'asc';
 const shapes: F['schemas']['ShapeList'] = ['a', 1];
 const linked: F['schemas']['Linked'] = { value: 'a', next: { value: 'b' } };
 
+// operations: paths와 같은 타입
+type SameOp = PP['/pets']['get'] extends PO['listPets'] ? (PO['listPets'] extends PP['/pets']['get'] ? true : false) : false;
+const sameOp: SameOp = true;
+const listQuery: PO['listPets']['parameters']['query'] = { limit: 1 };
+
+// readOnly/writeOnly: 응답에는 writeOnly(password)가 없고, 요청에는 readOnly(createdAt)가 없다
+type ReplaceBody = PO['replacePet']['requestBody']['content']['application/json'];
+type ReplaceOk = PO['replacePet']['responses']['200']['content']['application/json'];
+const reqBody: ReplaceBody = { id: 1, name: 'Rex', kind: { type: 'cat' }, owner: { name: 'Kim', password: 'pw' } };
+// @ts-expect-error readOnly 속성은 요청 본문에 넣을 수 없음
+const reqReadOnly: ReplaceBody = { id: 1, name: 'Rex', kind: { type: 'cat' }, createdAt: '2026-01-01' };
+const resBody: ReplaceOk = { id: 1, name: 'Rex', kind: { type: 'cat' }, createdAt: '2026-01-01', owner: { name: 'Kim' } };
+// @ts-expect-error writeOnly 속성은 응답 본문에 없음
+const resWriteOnly: ReplaceOk = { id: 1, name: 'Rex', kind: { type: 'cat' }, owner: { name: 'Kim', password: 'pw' } };
+const viewRead: PR['Person'] = { name: 'Kim' };
+const viewWrite: PW['Pet'] = reqBody;
+// 전체 타입(components)은 두 속성을 모두 가진다
+const full: P['schemas']['Pet'] = { id: 1, name: 'Rex', kind: { type: 'cat' }, createdAt: 'x', owner: { name: 'Kim', password: 'pw' } };
+
+export { sameOp, listQuery, reqBody, reqReadOnly, resBody, resWriteOnly, viewRead, viewWrite, full };
 export { pet, noName, badStatus, badBark, emp, empMissing, labels, closed, q, list, rate, body, petId, delHeader, err, tree, lit, badLit, sort, shapes, linked };
